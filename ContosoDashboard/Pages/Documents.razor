@@ -1,0 +1,714 @@
+@page "/documents"
+@attribute [Authorize]
+@implements IAsyncDisposable
+@using System.Security.Claims
+@using Microsoft.AspNetCore.Authorization
+@using Microsoft.AspNetCore.Components.Forms
+@using ContosoDashboard.Models
+@using ContosoDashboard.Services
+@inject AuthenticationStateProvider AuthenticationStateProvider
+@inject DocumentUploadService UploadService
+@inject DocumentContentService ContentService
+@inject DocumentQueryService QueryService
+@inject DocumentManagementService ManagementService
+@inject DocumentDeletionService DeletionService
+@inject DocumentSharingService SharingService
+
+<PageTitle>Documents</PageTitle>
+
+<div class="container py-4">
+    <h1>Documents</h1>
+    <p class="text-muted">Upload supported files for private storage and malware scanning.</p>
+
+    <section class="card mb-4" aria-labelledby="upload-heading">
+        <div class="card-body">
+            <h2 id="upload-heading" class="h4">Upload documents</h2>
+            <div class="row g-3">
+                <div class="col-md-6">
+                    <label class="form-label" for="document-title">Title</label>
+                    <input id="document-title" class="form-control" @bind="title" maxlength="255" />
+                </div>
+                <div class="col-md-6">
+                    <label class="form-label" for="document-category">Category</label>
+                    <select id="document-category" class="form-select" @bind="category">
+                        <option>Project Documents</option>
+                        <option>Team Resources</option>
+                        <option>Personal Files</option>
+                        <option>Reports</option>
+                        <option>Presentations</option>
+                        <option>Other</option>
+                    </select>
+                </div>
+                <div class="col-12">
+                    <label class="form-label" for="document-description">Description</label>
+                    <textarea id="document-description" class="form-control" @bind="description" maxlength="2000"></textarea>
+                </div>
+                <div class="col-12">
+                    <label class="form-label" for="document-files">Files</label>
+                    <InputFile id="document-files" OnChange="HandleFilesSelected" multiple accept=".pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.jpg,.jpeg,.png" />
+                    <div class="form-text">Maximum 25 MiB per file. Files remain unavailable until scanning finishes.</div>
+                </div>
+            </div>
+            <div class="mt-3 d-flex align-items-center gap-3">
+                <button class="btn btn-primary" @onclick="UploadSelectedAsync" disabled="@(!selectedFiles.Any() || uploading)">
+                    @(uploading ? "Uploading…" : "Upload")
+                </button>
+                @if (uploading)
+                {
+                    <span role="status">@progressMessage</span>
+                }
+            </div>
+            @if (!string.IsNullOrWhiteSpace(errorMessage))
+            {
+                <div class="alert alert-danger mt-3" role="alert">@errorMessage</div>
+            }
+        </div>
+    </section>
+
+    <section aria-labelledby="documents-heading">
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+            <h2 id="documents-heading" class="h4 mb-0">My documents</h2>
+            <button class="btn btn-outline-secondary btn-sm" @onclick="ClearFiltersAsync">Clear filters</button>
+        </div>
+        <div class="document-filter-panel mb-3">
+            <div class="row g-2 align-items-end">
+                <div class="col-md-3">
+                    <label class="form-label" for="document-scope">View</label>
+                    <select id="document-scope" class="form-select" @bind="scope">
+                        <option value="mine">My documents</option>
+                        <option value="accessible">All accessible</option>
+                        <option value="shared">Shared with me</option>
+                    </select>
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label" for="document-search">Search</label>
+                    <input id="document-search" class="form-control" @bind="searchText" />
+                </div>
+                <div class="col-md-2">
+                    <label class="form-label" for="document-filter-category">Category</label>
+                    <select id="document-filter-category" class="form-select" @bind="filterCategory">
+                        <option value="">All categories</option>
+                        <option>Project Documents</option>
+                        <option>Team Resources</option>
+                        <option>Personal Files</option>
+                        <option>Reports</option>
+                        <option>Presentations</option>
+                        <option>Other</option>
+                    </select>
+                </div>
+                <div class="col-md-2">
+                    <label class="form-label" for="document-filter-project">Project ID</label>
+                    <input id="document-filter-project" class="form-control" type="number" min="1" @bind="projectFilter" />
+                </div>
+                <div class="col-md-2">
+                    <label class="form-label" for="document-sort">Sort by</label>
+                    <select id="document-sort" class="form-select" @bind="sortBy">
+                        <option value="@DocumentSortField.UploadedAt">Upload date</option>
+                        <option value="@DocumentSortField.Title">Title</option>
+                        <option value="@DocumentSortField.Category">Category</option>
+                        <option value="@DocumentSortField.FileSize">File size</option>
+                    </select>
+                </div>
+                <div class="col-md-2">
+                    <label class="form-label" for="document-from">From</label>
+                    <input id="document-from" class="form-control" type="date" @bind="createdFrom" />
+                </div>
+                <div class="col-md-2">
+                    <label class="form-label" for="document-through">Through</label>
+                    <input id="document-through" class="form-control" type="date" @bind="createdThrough" />
+                </div>
+                <div class="col-md-2">
+                    <label class="form-label">Order</label>
+                    <select class="form-select" @bind="descending">
+                        <option value="true">Descending</option>
+                        <option value="false">Ascending</option>
+                    </select>
+                </div>
+                <div class="col-md-3">
+                    <button class="btn btn-secondary w-100" @onclick="LoadDocumentsAsync">Apply filters</button>
+                </div>
+            </div>
+        </div>
+        @if (documentPage is null)
+        {
+            <p class="text-muted">Loading documents…</p>
+        }
+        else if (documentPage.Items.Count == 0)
+        {
+            <p class="text-muted">No accessible documents match these filters.</p>
+        }
+        else
+        {
+            <p class="small text-muted">@documentPage.TotalCount document(s)</p>
+            <div class="table-responsive">
+                <table class="table align-middle">
+                    <thead>
+                        <tr><th>Title</th><th>Category</th><th>Uploaded</th><th>Size</th><th>Project</th><th>Status</th><th>Actions</th></tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var document in documentPage.Items)
+                        {
+                            <tr>
+                                <td>
+                                    <strong>@document.Title</strong>
+                                    <div class="small text-muted">@document.OriginalFileName</div>
+                                    @if (document.Tags.Count > 0)
+                                    {
+                                        <div class="small text-muted">Tags: @string.Join(", ", document.Tags)</div>
+                                    }
+                                </td>
+                                <td>@document.Category</td>
+                                <td>@document.CreatedAt.ToLocalTime().ToString("d")</td>
+                                <td>@FormatSize(document.FileSize)</td>
+                                <td>
+                                    @if (document.ProjectId.HasValue)
+                                    {
+                                        <a href="@($"/projects/{document.ProjectId}")">@document.ProjectName</a>
+                                    }
+                                    else
+                                    {
+                                        <span class="text-muted">Personal</span>
+                                    }
+                                </td>
+                                <td>@FormatState(document.ScanStatus ?? document.State.ToString())</td>
+                                <td class="text-nowrap">
+                                    @if (document.State == DocumentState.Available)
+                                    {
+                                        <a class="btn btn-sm btn-outline-primary" href="@($"/api/documents/{document.DocumentId}/download")">Download</a>
+                                        @if (CanPreview(document))
+                                        {
+                                            <button class="btn btn-sm btn-outline-secondary ms-1" @onclick="() => ShowPreview(document)">Preview</button>
+                                        }
+                                    }
+                                    else
+                                    {
+                                        <span class="text-muted">Content is unavailable</span>
+                                    }
+                                    @if (document.OwnerId == currentUserId)
+                                    {
+                                        <div class="mt-1 d-flex gap-1">
+                                            <button class="btn btn-sm btn-outline-secondary" @onclick="() => BeginEdit(document)">Edit</button>
+                                            <button class="btn btn-sm btn-outline-secondary" @onclick="() => BeginReplace(document.DocumentId)">Replace</button>
+                                            <button class="btn btn-sm btn-outline-secondary" @onclick="() => LoadShareOptionsAsync(document.DocumentId)">Sharing</button>
+                                            @if (confirmDeleteId == document.DocumentId)
+                                            {
+                                                <button class="btn btn-sm btn-danger" @onclick="() => DeleteDocumentAsync(document.DocumentId)">Confirm delete</button>
+                                                <button class="btn btn-sm btn-outline-secondary" @onclick="() => confirmDeleteId = null">Cancel</button>
+                                            }
+                                            else
+                                            {
+                                                <button class="btn btn-sm btn-outline-danger" @onclick="() => confirmDeleteId = document.DocumentId">Delete</button>
+                                            }
+                                        </div>
+                                    }
+                                </td>
+                            </tr>
+                            @if (editingDocumentId == document.DocumentId)
+                            {
+                                <tr>
+                                    <td colspan="7">
+                                        <div class="document-editor">
+                                            <h3 class="h6">Edit document details</h3>
+                                            <div class="row g-2">
+                                                <div class="col-md-4"><label class="form-label">Title</label><input class="form-control" maxlength="255" @bind="editingTitle" /></div>
+                                                <div class="col-md-3">
+                                                    <label class="form-label">Category</label>
+                                                    <select class="form-select" @bind="editingCategory">
+                                                        <option>Project Documents</option><option>Team Resources</option><option>Personal Files</option>
+                                                        <option>Reports</option><option>Presentations</option><option>Other</option>
+                                                    </select>
+                                                </div>
+                                                <div class="col-md-5"><label class="form-label">Tags (comma separated)</label><input class="form-control" @bind="editingTags" /></div>
+                                                <div class="col-12"><label class="form-label">Description</label><textarea class="form-control" maxlength="2000" @bind="editingDescription"></textarea></div>
+                                            </div>
+                                            <div class="mt-2 d-flex gap-2">
+                                                <button class="btn btn-sm btn-primary" @onclick="() => SaveMetadataAsync(document.DocumentId)">Save metadata</button>
+                                                <button class="btn btn-sm btn-outline-secondary" @onclick="CancelEdit">Cancel</button>
+                                            </div>
+                                        </div>
+                                    </td>
+                                </tr>
+                            }
+                            @if (replacingDocumentId == document.DocumentId)
+                            {
+                                <tr>
+                                    <td colspan="7">
+                                        <div class="document-editor">
+                                            <label class="form-label">Choose a replacement file</label>
+                                            <InputFile OnChange="HandleReplacementSelected" accept=".pdf,.docx,.xlsx,.pptx,.txt,.jpg,.jpeg,.png" />
+                                            <button class="btn btn-sm btn-primary ms-2" @onclick="() => ReplaceFileAsync(document.DocumentId)"
+                                                    disabled="@(replacementFile is null || replacing)">
+                                                @(replacing ? "Submitting…" : "Submit replacement for scanning")
+                                            </button>
+                                            <button class="btn btn-sm btn-outline-secondary ms-1" @onclick="CancelReplace">Cancel</button>
+                                            <p class="small text-muted mt-2">The current available version remains usable unless the replacement passes scanning.</p>
+                                        </div>
+                                    </td>
+                                </tr>
+                            }
+                            @if (shareOptions is not null && sharingDocumentId == document.DocumentId)
+                            {
+                                <tr>
+                                    <td colspan="7">
+                                        <div class="document-editor">
+                                            <h3 class="h6">Share with a user or team</h3>
+                                            <div class="row g-2 align-items-end">
+                                                <div class="col-md-3">
+                                                    <label class="form-label">Recipient type</label>
+                                                    <select class="form-select" @bind="shareKind">
+                                                        <option value="user">User</option><option value="team">Team</option>
+                                                    </select>
+                                                </div>
+                                                <div class="col-md-6">
+                                                    <label class="form-label">Recipient</label>
+                                                    <select class="form-select" @bind="shareRecipientId">
+                                                        <option value="">Select a recipient</option>
+                                                        @foreach (var recipient in shareOptions.Recipients.Where(option =>
+                                                            option.Kind == shareKind && (option.Kind != "user" || option.Id != currentUserId)))
+                                                        {
+                                                            <option value="@recipient.Id">@recipient.Name</option>
+                                                        }
+                                                    </select>
+                                                </div>
+                                                <div class="col-md-3">
+                                                    <button class="btn btn-primary w-100" @onclick="ShareDocumentAsync" disabled="@(!shareRecipientId.HasValue)">Share</button>
+                                                </div>
+                                            </div>
+                                            <h4 class="h6 mt-3">Current shares</h4>
+                                            @if (shareOptions.Shares.Count == 0)
+                                            {
+                                                <p class="small text-muted">Not shared.</p>
+                                            }
+                                            else
+                                            {
+                                                <ul class="list-group">
+                                                    @foreach (var share in shareOptions.Shares)
+                                                    {
+                                                        <li class="list-group-item d-flex justify-content-between align-items-center">
+                                                            <span>@share.Recipient</span>
+                                                            <button class="btn btn-sm btn-outline-danger" @onclick="() => RevokeShareAsync(share.ShareId)">Revoke</button>
+                                                        </li>
+                                                    }
+                                                </ul>
+                                            }
+                                        </div>
+                                    </td>
+                                </tr>
+                            }
+                        }
+                    </tbody>
+                </table>
+            </div>
+            @if (previewDocument is not null)
+            {
+                <section class="document-preview mt-4" aria-label="Document preview">
+                    <div class="d-flex justify-content-between align-items-center mb-2">
+                        <h3 class="h5 mb-0">@previewDocument.Title</h3>
+                        <button class="btn btn-sm btn-outline-secondary" @onclick="() => previewDocument = null">Close preview</button>
+                    </div>
+                    @if (previewDocument.ContentType == "application/pdf")
+                    {
+                        <iframe class="document-preview-frame" title="@previewDocument.Title"
+                                src="@($"/api/documents/{previewDocument.DocumentId}/preview")"></iframe>
+                    }
+                    else
+                    {
+                        <img class="document-preview-image" alt="@previewDocument.Title"
+                             src="@($"/api/documents/{previewDocument.DocumentId}/preview")" />
+                    }
+                </section>
+            }
+        }
+    </section>
+</div>
+
+@code {
+    private const long MaximumFileSize = 26_214_400;
+    private IReadOnlyList<IBrowserFile> selectedFiles = [];
+    private DocumentPage? documentPage;
+    private DocumentListItem? previewDocument;
+    private string title = string.Empty;
+    private string? description;
+    private string category = "Project Documents";
+    private string scope = "mine";
+    private string? searchText;
+    private string? filterCategory;
+    private int? projectFilter;
+    private DateTime? createdFrom;
+    private DateTime? createdThrough;
+    private DocumentSortField sortBy = DocumentSortField.UploadedAt;
+    private bool descending = true;
+    private int? currentUserId;
+    private int? editingDocumentId;
+    private int? replacingDocumentId;
+    private int? sharingDocumentId;
+    private int? confirmDeleteId;
+    private string editingTitle = string.Empty;
+    private string? editingDescription;
+    private string editingCategory = "Other";
+    private string editingTags = string.Empty;
+    private string shareKind = "user";
+    private int? shareRecipientId;
+    private DocumentSharingOptions? shareOptions;
+    private IBrowserFile? replacementFile;
+    private bool replacing;
+    private string? errorMessage;
+    private string progressMessage = string.Empty;
+    private bool uploading;
+    private CancellationTokenSource? pollingCancellation;
+    private Task? pollingTask;
+    private ClaimsPrincipal? currentPrincipal;
+
+    protected override async Task OnInitializedAsync()
+    {
+        currentPrincipal = (await AuthenticationStateProvider.GetAuthenticationStateAsync()).User;
+        currentUserId = GetCurrentUserId(currentPrincipal);
+        await LoadDocumentsAsync();
+    }
+
+    private async Task LoadDocumentsAsync()
+    {
+        currentPrincipal ??= (await AuthenticationStateProvider.GetAuthenticationStateAsync()).User;
+        var options = new DocumentQueryOptions(
+            searchText,
+            filterCategory,
+            projectFilter,
+            createdFrom,
+            createdThrough,
+            sortBy,
+            descending);
+        documentPage = scope switch
+        {
+            "accessible" => await QueryService.SearchAsync(currentPrincipal, options),
+            "shared" => await QueryService.GetSharedWithMeAsync(currentPrincipal, options),
+            _ => await QueryService.GetMyDocumentsAsync(currentPrincipal, options)
+        };
+        previewDocument = null;
+    }
+
+    private async Task ClearFiltersAsync()
+    {
+        scope = "mine";
+        searchText = null;
+        filterCategory = null;
+        projectFilter = null;
+        createdFrom = null;
+        createdThrough = null;
+        sortBy = DocumentSortField.UploadedAt;
+        descending = true;
+        await LoadDocumentsAsync();
+    }
+
+    private void HandleFilesSelected(InputFileChangeEventArgs args)
+    {
+        errorMessage = null;
+        try
+        {
+            selectedFiles = args.GetMultipleFiles(50);
+        }
+        catch (InvalidOperationException)
+        {
+            selectedFiles = [];
+            errorMessage = "Select no more than 50 files at a time.";
+        }
+    }
+
+    private async Task UploadSelectedAsync()
+    {
+        if (uploading || selectedFiles.Count == 0)
+        {
+            return;
+        }
+
+        uploading = true;
+        errorMessage = null;
+        var files = selectedFiles;
+        selectedFiles = [];
+        try
+        {
+            var authenticationState = await AuthenticationStateProvider.GetAuthenticationStateAsync();
+            var principal = authenticationState.User;
+            currentPrincipal = principal;
+            var metadata = new DocumentUploadMetadata(
+                string.IsNullOrWhiteSpace(title) ? "Untitled document" : title.Trim(),
+                description,
+                category);
+
+            for (var index = 0; index < files.Count; index++)
+            {
+                var file = files[index];
+                progressMessage = $"Uploading {index + 1} of {files.Count}: {file.Name}";
+                await InvokeAsync(StateHasChanged);
+
+                await using var stream = file.OpenReadStream(MaximumFileSize);
+                var result = (await UploadService.UploadAsync(
+                    principal,
+                    [new DocumentUploadFile(file.Name, file.ContentType, stream)],
+                    metadata)).Single();
+
+                if (!result.Accepted || !result.DocumentId.HasValue)
+                {
+                    errorMessage = $"{file.Name}: {FormatError(result.ErrorCode)}";
+                    continue;
+                }
+
+            }
+
+            progressMessage = string.Empty;
+            scope = "mine";
+            await LoadDocumentsAsync();
+            StartStatusPolling(principal);
+        }
+        catch (OperationCanceledException)
+        {
+            errorMessage = "The upload was interrupted. Check the document list before retrying.";
+        }
+        catch (Exception)
+        {
+            errorMessage = "Upload could not be completed. Verify the file and scanner availability, then retry.";
+        }
+        finally
+        {
+            uploading = false;
+            await InvokeAsync(StateHasChanged);
+        }
+    }
+
+    private void StartStatusPolling(ClaimsPrincipal principal)
+    {
+        if (pollingTask is { IsCompleted: false })
+        {
+            return;
+        }
+
+        pollingCancellation?.Dispose();
+        pollingCancellation = new CancellationTokenSource();
+        pollingTask = PollStatusesAsync(principal, pollingCancellation.Token);
+    }
+
+    private async Task PollStatusesAsync(ClaimsPrincipal principal, CancellationToken cancellationToken)
+    {
+        using var timer = new PeriodicTimer(TimeSpan.FromSeconds(4));
+        try
+        {
+            while (await timer.WaitForNextTickAsync(cancellationToken))
+            {
+                var pending = documentPage?.Items.Where(document =>
+                    document.OwnerId == GetCurrentUserId(principal) &&
+                    (!IsTerminal(document.ScanStatus) || document.ReplacementPending)).ToArray() ?? [];
+                if (pending.Length == 0)
+                {
+                    return;
+                }
+
+                foreach (var document in pending)
+                {
+                    var status = await ContentService.GetScanStatusAsync(
+                        principal, document.DocumentId, cancellationToken);
+                    if (status is not null)
+                    {
+                        documentPage = documentPage is null
+                            ? null
+                            : documentPage with
+                            {
+                                Items = documentPage.Items.Select(item => item.DocumentId == status.DocumentId
+                                    ? item with
+                                    {
+                                        State = Enum.TryParse<DocumentState>(status.State, out var state)
+                                            ? state
+                                            : item.State,
+                                        ScanStatus = status.State,
+                                        ReplacementPending = status.ReplacementPending
+                                    }
+                                    : item).ToArray()
+                            };
+                    }
+                }
+
+                await InvokeAsync(StateHasChanged);
+            }
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+        }
+    }
+
+    private static bool IsTerminal(string? state) =>
+        state is nameof(DocumentState.Available) or nameof(DocumentState.Rejected) or nameof(DocumentState.ScanFailed);
+
+    private static string FormatState(string? state) => state switch
+    {
+        nameof(DocumentState.PendingScan) => "Pending scan",
+        nameof(DocumentState.Scanning) => "Scanning",
+        nameof(DocumentState.Available) => "Available",
+        "ReplacementScanning" => "Available (replacement scanning)",
+        nameof(DocumentState.Rejected) => "Rejected",
+        nameof(DocumentState.ScanFailed) => "Scan failed",
+        nameof(DocumentState.Deleting) => "Deleting",
+        null => "Unknown",
+        _ => state
+    };
+
+    private static int? GetCurrentUserId(ClaimsPrincipal principal) =>
+        int.TryParse(principal.FindFirst(ClaimTypes.NameIdentifier)?.Value, out var userId) ? userId : null;
+
+    private static bool CanPreview(DocumentListItem document) =>
+        document.ContentType is "application/pdf" or "image/jpeg" or "image/png";
+
+    private void ShowPreview(DocumentListItem document) => previewDocument = document;
+
+    private void BeginEdit(DocumentListItem document)
+    {
+        editingDocumentId = document.DocumentId;
+        editingTitle = document.Title;
+        editingDescription = document.Description;
+        editingCategory = document.Category;
+        editingTags = string.Join(", ", document.Tags);
+    }
+
+    private async Task SaveMetadataAsync(int documentId)
+    {
+        var tags = editingTags.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        var result = await ManagementService.UpdateMetadataAsync(
+            currentPrincipal!, documentId, editingTitle, editingDescription, editingCategory, tags);
+        errorMessage = result.Succeeded ? null : "Document details could not be updated.";
+        editingDocumentId = null;
+        await LoadDocumentsAsync();
+    }
+
+    private void CancelEdit() => editingDocumentId = null;
+
+    private void BeginReplace(int documentId)
+    {
+        replacingDocumentId = documentId;
+        replacementFile = null;
+    }
+
+    private void HandleReplacementSelected(InputFileChangeEventArgs args)
+    {
+        try
+        {
+            replacementFile = args.File;
+            errorMessage = null;
+        }
+        catch (InvalidOperationException)
+        {
+            replacementFile = null;
+            errorMessage = "Select one replacement file.";
+        }
+    }
+
+    private async Task ReplaceFileAsync(int documentId)
+    {
+        if (replacementFile is null || replacing)
+        {
+            return;
+        }
+
+        replacing = true;
+        try
+        {
+            await using var stream = replacementFile.OpenReadStream(MaximumFileSize);
+            var result = await ManagementService.ReplaceFileAsync(
+                currentPrincipal!,
+                documentId,
+                new DocumentUploadFile(replacementFile.Name, replacementFile.ContentType, stream));
+            errorMessage = result.Succeeded
+                ? null
+                : "Replacement was not accepted. The existing available version is unchanged.";
+            replacingDocumentId = null;
+            replacementFile = null;
+            await LoadDocumentsAsync();
+        }
+        catch (Exception)
+        {
+            errorMessage = "Replacement could not be submitted. The existing version remains unchanged.";
+        }
+        finally
+        {
+            replacing = false;
+        }
+    }
+
+    private void CancelReplace()
+    {
+        replacingDocumentId = null;
+        replacementFile = null;
+    }
+
+    private async Task LoadShareOptionsAsync(int documentId)
+    {
+        sharingDocumentId = documentId;
+        shareOptions = await SharingService.GetOptionsAsync(currentPrincipal!, documentId);
+        shareRecipientId = null;
+    }
+
+    private async Task ShareDocumentAsync()
+    {
+        if (!sharingDocumentId.HasValue || !shareRecipientId.HasValue || shareOptions is null)
+        {
+            return;
+        }
+
+        var result = shareKind == "team"
+            ? await SharingService.ShareWithTeamAsync(currentPrincipal!, sharingDocumentId.Value, shareRecipientId.Value)
+            : await SharingService.ShareWithUserAsync(currentPrincipal!, sharingDocumentId.Value, shareRecipientId.Value);
+        errorMessage = result.Succeeded ? null : "That share could not be created. It may already exist.";
+        await LoadShareOptionsAsync(sharingDocumentId.Value);
+    }
+
+    private async Task RevokeShareAsync(int shareId)
+    {
+        if (!sharingDocumentId.HasValue)
+        {
+            return;
+        }
+
+        var result = await SharingService.RevokeAsync(currentPrincipal!, sharingDocumentId.Value, shareId);
+        errorMessage = result.Succeeded ? null : "The share could not be revoked.";
+        await LoadShareOptionsAsync(sharingDocumentId.Value);
+    }
+
+    private async Task DeleteDocumentAsync(int documentId)
+    {
+        var result = await DeletionService.DeleteAsync(currentPrincipal!, documentId, confirmed: true);
+        errorMessage = result.ErrorCode == "cleanup_pending"
+            ? "Document access was removed. File cleanup will be retried."
+            : result.Succeeded ? null : "Document could not be deleted.";
+        confirmDeleteId = null;
+        await LoadDocumentsAsync();
+    }
+
+    private static string FormatSize(long size) =>
+        size >= 1_048_576 ? $"{size / 1_048_576d:0.0} MiB" : $"{Math.Max(1, size / 1024)} KiB";
+
+    private static string FormatError(string? errorCode) => errorCode switch
+    {
+        "scanner_unavailable" => "Malware scanner is unavailable. The file was not accepted.",
+        "file_too_large" => "The file exceeds the 25 MiB limit.",
+        "unsupported_file_type" or "file_content_mismatch" => "The file type or content is not supported.",
+        null => "The file was not accepted.",
+        _ => "The file was not accepted. Review the file and try again."
+    };
+
+    public async ValueTask DisposeAsync()
+    {
+        if (pollingCancellation is not null)
+        {
+            await pollingCancellation.CancelAsync();
+            pollingCancellation.Dispose();
+        }
+
+        if (pollingTask is not null)
+        {
+            try
+            {
+                await pollingTask;
+            }
+            catch (OperationCanceledException)
+            {
+            }
+        }
+    }
+
+}

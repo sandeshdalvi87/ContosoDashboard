@@ -8,6 +8,13 @@ public interface INotificationService
 {
     Task<List<Notification>> GetUserNotificationsAsync(int userId, bool unreadOnly = false);
     Task<Notification> CreateNotificationAsync(Notification notification);
+    Task<int> NotifyProjectMembersOfUploadAsync(
+        int projectId,
+        int uploaderId,
+        CancellationToken cancellationToken = default);
+    Task<int> CreateDocumentShareNotificationsAsync(
+        IReadOnlyCollection<int> recipientIds,
+        CancellationToken cancellationToken = default);
     Task<bool> MarkAsReadAsync(int notificationId, int requestingUserId);
     Task<int> GetUnreadCountAsync(int userId);
 }
@@ -45,6 +52,73 @@ public class NotificationService : INotificationService
         await _context.SaveChangesAsync();
 
         return notification;
+    }
+
+    public async Task<int> NotifyProjectMembersOfUploadAsync(
+        int projectId,
+        int uploaderId,
+        CancellationToken cancellationToken = default)
+    {
+        var recipientIds = await _context.ProjectMembers.AsNoTracking()
+            .Where(member => member.ProjectId == projectId &&
+                             member.UserId != uploaderId &&
+                             member.User.InAppNotificationsEnabled)
+            .Select(member => member.UserId)
+            .Distinct()
+            .ToListAsync(cancellationToken);
+
+        foreach (var recipientId in recipientIds)
+        {
+            _context.Notifications.Add(new Notification
+            {
+                UserId = recipientId,
+                Title = "New project document",
+                Message = "A project document is waiting for security scanning. It will be available only after it passes.",
+                Type = NotificationType.ProjectUpdate,
+                Priority = NotificationPriority.Informational,
+                CreatedDate = DateTime.UtcNow,
+                IsRead = false
+            });
+        }
+
+        if (recipientIds.Count > 0)
+        {
+            await _context.SaveChangesAsync(cancellationToken);
+        }
+
+        return recipientIds.Count;
+    }
+
+    public async Task<int> CreateDocumentShareNotificationsAsync(
+        IReadOnlyCollection<int> recipientIds,
+        CancellationToken cancellationToken = default)
+    {
+        var currentRecipients = await _context.Users.AsNoTracking()
+            .Where(user => recipientIds.Contains(user.UserId) && user.InAppNotificationsEnabled)
+            .Select(user => user.UserId)
+            .Distinct()
+            .ToListAsync(cancellationToken);
+
+        foreach (var recipientId in currentRecipients)
+        {
+            _context.Notifications.Add(new Notification
+            {
+                UserId = recipientId,
+                Title = "A document was shared with you",
+                Message = "A document owner shared a document with you. Open Documents to view it.",
+                Type = NotificationType.ProjectUpdate,
+                Priority = NotificationPriority.Informational,
+                CreatedDate = DateTime.UtcNow,
+                IsRead = false
+            });
+        }
+
+        if (currentRecipients.Count > 0)
+        {
+            await _context.SaveChangesAsync(cancellationToken);
+        }
+
+        return currentRecipients.Count;
     }
 
     public async Task<bool> MarkAsReadAsync(int notificationId, int requestingUserId)

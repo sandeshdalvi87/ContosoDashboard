@@ -10,27 +10,27 @@ description: "Dependency-ordered implementation tasks for document upload and ma
 
 ## Phase 1: Setup
 
-- [ ] T001 Create the .NET 10 isolated Functions project and queue-trigger dependencies in `ContosoDashboard.ScanWorker/ContosoDashboard.ScanWorker.csproj`, with a project reference to the application assembly for shared services.
-- [ ] T002 [P] Create the .NET 10 test project and application/worker references in `ContosoDashboard.Tests/ContosoDashboard.Tests.csproj`, including integration and EF provider test dependencies.
-- [ ] T003 [P] Configure offline local Functions and Azurite queue settings, retry limits, and example non-secret configuration in `ContosoDashboard.ScanWorker/host.json` and `ContosoDashboard.ScanWorker/local.settings.example.json`.
-- [ ] T004 [P] Document separately provisioned ClamAV signatures, Functions runtime, Azurite, Windows ARM64 compatibility checks, private storage and offline prerequisites in `specs/001-document-upload-management/quickstart.md`.
+- [X] T001 Create the .NET 10 isolated Functions project and queue-trigger dependencies in `ContosoDashboard.ScanWorker/ContosoDashboard.ScanWorker.csproj`, with a project reference to the application assembly for shared services.
+- [X] T002 [P] Create the .NET 10 test project and application/worker references in `ContosoDashboard.Tests/ContosoDashboard.Tests.csproj`, including integration and EF provider test dependencies.
+- [X] T003 [P] Configure offline local Functions and Azurite queue settings, retry limits, and example non-secret configuration in `ContosoDashboard.ScanWorker/host.json` and `ContosoDashboard.ScanWorker/local.settings.example.json`.
+- [X] T004 [P] Document separately provisioned ClamAV signatures, Functions runtime, Azurite, Windows ARM64 compatibility checks, private storage and offline prerequisites in `specs/001-document-upload-management/quickstart.md`.
 
 ## Phase 2: Foundational — blocks all stories
 
 **Purpose**: Establish durable shared state, non-destructive schema evolution, authorization and replaceable infrastructure.
 
-- [ ] T005 Implement document persistence types in `ContosoDashboard/Models/Document.cs` and `ContosoDashboard/Models/DocumentTag.cs`, enforcing the canonical definitions in `data-model.md`: `Document.DocumentId`, `Document.OwnerId`, `Document.ProjectId`, `Document.Title`, `Document.Description`, `Document.Category`, `Document.OriginalFileName`, `Document.ContentType`, `Document.FileSize`, `Document.StorageKey`, `Document.CreatedAt`, `Document.UpdatedAt`, `Document.State`, `DocumentTag.DocumentId`, and `DocumentTag.Tag`; represent current and pending versions separately.
-- [ ] T006 [P] Implement team, membership and share entities in `ContosoDashboard/Models/Team.cs`, `ContosoDashboard/Models/TeamMember.cs`, and `ContosoDashboard/Models/DocumentShare.cs`, applying `data-model.md` definitions for `Team.TeamId`, `Team.Name`, `TeamMember.TeamId`, `TeamMember.UserId`, `DocumentShare.Document`, `DocumentShare.User`, `DocumentShare.Team`, `DocumentShare.Sharer`, and `DocumentShare.CreatedAt`, including exclusive recipient and uniqueness rules.
-- [ ] T007 [P] Implement task-link and durable audit entities in `ContosoDashboard/Models/TaskDocument.cs` and `ContosoDashboard/Models/DocumentActivity.cs`, applying `data-model.md` definitions for `TaskDocument.TaskId`, `TaskDocument.DocumentId`, `DocumentActivity.Actor`, `DocumentActivity.DocumentIdentifier`, `DocumentActivity.Action`, `DocumentActivity.Time`, and `DocumentActivity.Outcome`; retain audit identity after deletion without retaining bytes.
-- [ ] T008 [P] Implement durable scan and outbox entities in `ContosoDashboard/Models/ScanJob.cs` and `ContosoDashboard/Models/OutboxMessage.cs`, applying `data-model.md` definitions for `ScanJob.Id`, `ScanJob.DocumentId`, `ScanJob.CandidateVersionId`, `ScanJob.QuarantineKey`, `ScanJob.State`, `ScanJob.AttemptCount`, `ScanJob.LeaseExpiry`, `ScanJob.Timestamps`, `OutboxMessage.Id`, `OutboxMessage.ScanJobId`, `OutboxMessage.DispatchState`, and `OutboxMessage.Timestamps`; persist an opaque external job token plus reconciliation and cleanup state.
-- [ ] T009 Map the entities, relationships, uniqueness rules and query indexes from T005–T008 in `ContosoDashboard/Data/ApplicationDbContext.cs`; use provider-compatible concurrency checks and preserve existing mappings.
-- [ ] T010 Create a checked baseline and additive document migration in `ContosoDashboard/Data/Migrations/`; implement backup, exact existing-schema validation and safe baseline of matching `EnsureCreated` databases in `ContosoDashboard/Data/DatabaseInitializer.cs`, and use it in `ContosoDashboard/Program.cs` without deleting existing data.
-- [ ] T011 [P] Add migration verification in `ContosoDashboard.Tests/Data/DatabaseMigrationTests.cs` for a fresh database, preserved existing users/projects/tasks, backup, and visible rejection of incompatible schemas.
-- [ ] T012 Define private versioned storage, queue dispatch and scanner interfaces and typed outcomes in `ContosoDashboard/Services/IDocumentStorage.cs`, `ContosoDashboard/Services/IScanQueue.cs`, and `ContosoDashboard/Services/IMalwareScanner.cs`; isolate local and cloud implementations.
-- [ ] T013 Implement private GUID-keyed local quarantine and published storage with idempotent cleanup and no web-root exposure in `ContosoDashboard/Services/LocalDocumentStorage.cs`.
-- [ ] T014 Implement server-side claims-based document authorization in `ContosoDashboard/Services/DocumentAuthorizationService.cs`: current owner, project membership, direct share or current team membership for reads; owner-only management; separately authorize project-manager deletion and administrator operations without administrator content bypass.
-- [ ] T015 [P] Implement durable activity recording without sensitive bytes or private paths in `ContosoDashboard/Services/DocumentActivityService.cs`, including denied preview/download attempts and deletion-safe identifiers.
-- [ ] T016 Add local dependency injection and settings for SQLite, storage, queue and scanner in `ContosoDashboard/Program.cs` and `ContosoDashboard/appsettings.json`; keep training authentication explicit and secrets out of configuration.
+- [X] T005 Implement document persistence types in `ContosoDashboard/Models/Document.cs` and `ContosoDashboard/Models/DocumentTag.cs`, enforcing the canonical definitions in `data-model.md`: `Document.DocumentId`, `Document.OwnerId`, `Document.ProjectId`, `Document.Title`, `Document.Description`, `Document.Category`, `Document.OriginalFileName`, `Document.ContentType`, `Document.FileSize`, `Document.StorageKey`, `Document.CreatedAt`, `Document.UpdatedAt`, `Document.State`, `DocumentTag.DocumentId`, and `DocumentTag.Tag`; represent current and pending versions separately.
+- [X] T006 [P] Implement team, membership and share entities in `ContosoDashboard/Models/Team.cs`, `ContosoDashboard/Models/TeamMember.cs`, and `ContosoDashboard/Models/DocumentShare.cs`, applying `data-model.md` definitions for `Team.TeamId`, `Team.Name`, `TeamMember.TeamId`, `TeamMember.UserId`, `DocumentShare.Document`, `DocumentShare.User`, `DocumentShare.Team`, `DocumentShare.Sharer`, and `DocumentShare.CreatedAt`, including exclusive recipient and uniqueness rules.
+- [X] T007 [P] Implement task-link and durable audit entities in `ContosoDashboard/Models/TaskDocument.cs` and `ContosoDashboard/Models/DocumentActivity.cs`, applying `data-model.md` definitions for `TaskDocument.TaskId`, `TaskDocument.DocumentId`, `DocumentActivity.Actor`, `DocumentActivity.DocumentIdentifier`, `DocumentActivity.Action`, `DocumentActivity.Time`, and `DocumentActivity.Outcome`; retain audit identity after deletion without retaining bytes.
+- [X] T008 [P] Implement durable scan and outbox entities in `ContosoDashboard/Models/ScanJob.cs` and `ContosoDashboard/Models/OutboxMessage.cs`, applying `data-model.md` definitions for `ScanJob.Id`, `ScanJob.DocumentId`, `ScanJob.CandidateVersionId`, `ScanJob.QuarantineKey`, `ScanJob.State`, `ScanJob.AttemptCount`, `ScanJob.LeaseExpiry`, `ScanJob.Timestamps`, `OutboxMessage.Id`, `OutboxMessage.ScanJobId`, `OutboxMessage.DispatchState`, and `OutboxMessage.Timestamps`; persist an opaque external job token plus reconciliation and cleanup state.
+- [X] T009 Map the entities, relationships, uniqueness rules and query indexes from T005–T008 in `ContosoDashboard/Data/ApplicationDbContext.cs`; use provider-compatible concurrency checks and preserve existing mappings.
+- [X] T010 Create a checked baseline and additive document migration in `ContosoDashboard/Data/Migrations/`; implement backup, exact existing-schema validation and safe baseline of matching `EnsureCreated` databases in `ContosoDashboard/Data/DatabaseInitializer.cs`, and use it in `ContosoDashboard/Program.cs` without deleting existing data.
+- [X] T011 [P] Add migration verification in `ContosoDashboard.Tests/Data/DatabaseMigrationTests.cs` for a fresh database, preserved existing users/projects/tasks, backup, and visible rejection of incompatible schemas.
+- [X] T012 Define private versioned storage, queue dispatch and scanner interfaces and typed outcomes in `ContosoDashboard/Services/IDocumentStorage.cs`, `ContosoDashboard/Services/IScanQueue.cs`, and `ContosoDashboard/Services/IMalwareScanner.cs`; isolate local and cloud implementations.
+- [X] T013 Implement private GUID-keyed local quarantine and published storage with idempotent cleanup and no web-root exposure in `ContosoDashboard/Services/LocalDocumentStorage.cs`.
+- [X] T014 Implement server-side claims-based document authorization in `ContosoDashboard/Services/DocumentAuthorizationService.cs`: current owner, project membership, direct share or current team membership for reads; owner-only management; separately authorize project-manager deletion and administrator operations without administrator content bypass.
+- [X] T015 [P] Implement durable activity recording without sensitive bytes or private paths in `ContosoDashboard/Services/DocumentActivityService.cs`, including denied preview/download attempts and deletion-safe identifiers.
+- [X] T016 Add local dependency injection and settings for SQLite, storage, queue and scanner in `ContosoDashboard/Program.cs` and `ContosoDashboard/appsettings.json`; keep training authentication explicit and secrets out of configuration.
 
 **Checkpoint**: Fresh and verified existing databases can migrate without data loss; shared interfaces and authorization are available.
 
@@ -41,22 +41,22 @@ description: "Dependency-ordered implementation tasks for document upload and ma
 
 ### Tests
 
-- [ ] T017 [P] [US1] Add upload/endpoint contract tests in `ContosoDashboard.Tests/Documents/UploadContractTests.cs` for multiple files, metadata, size/type/content validation, safe filenames, readiness, authorized polling/download, unavailable scanner, and pending or failed content denial.
-- [ ] T018 [P] [US1] Add queue and scanner integration tests in `ContosoDashboard.Tests/Scanning/ScanLifecycleTests.cs` for ClamAV verdicts and malformed/timeout/signature errors, duplicate deliveries, lease expiry, outbox replay, transient retries, poison handling, stale jobs, interrupted publication and cleanup.
+- [X] T017 [P] [US1] Add upload/endpoint contract tests in `ContosoDashboard.Tests/Documents/UploadContractTests.cs` for multiple files, metadata, size/type/content validation, safe filenames, readiness, authorized polling/download, unavailable scanner, and pending or failed content denial.
+- [X] T018 [P] [US1] Add queue and scanner integration tests in `ContosoDashboard.Tests/Scanning/ScanLifecycleTests.cs` for ClamAV verdicts and malformed/timeout/signature errors, duplicate deliveries, lease expiry, outbox replay, transient retries, poison handling, stale jobs, interrupted publication and cleanup.
 - [ ] T019 [P] [US1] Add offline end-to-end verification in `ContosoDashboard.Tests/Documents/OfflineUploadTests.cs` using local Functions, Azurite, SQLite, private storage and a provisioned scanner, including failure and restart recovery.
 
 ### Implementation
 
-- [ ] T020 [P] [US1] Implement format-aware validation of allowed extensions, declared MIME and actual contents with bounded streaming and metadata validation in `ContosoDashboard/Services/DocumentValidationService.cs`, using the corresponding `Document` and `DocumentTag` definitions in `specs/001-document-upload-management/data-model.md`.
-- [ ] T021 [P] [US1] Implement the loopback-only ClamAV `INSTREAM` adapter with explicit Clean/Unsafe/Error results, timeouts, scan limits and tested signature freshness/readiness policy in `ContosoDashboard/Services/ClamAvScanner.cs`.
-- [ ] T022 [US1] Implement upload admission and per-file bounded quarantine staging in `ContosoDashboard/Services/DocumentUploadService.cs`: check scanner readiness, validate before acceptance, transactionally save the candidate, scan job and outbox entry, return pending status, and record recoverable cleanup on partial failures.
-- [ ] T023 [P] [US1] Implement the Azure Queue Storage producer and durable outbox dispatcher in `ContosoDashboard/Services/StorageQueueScanQueue.cs` and `ContosoDashboard/Services/ScanOutboxDispatcher.cs`, sending only opaque job IDs and replaying undispatched messages.
-- [ ] T024 [US1] Implement lease-based scan processing and compare-and-set publication in `ContosoDashboard/Services/ScanJobProcessor.cs`, rechecking exact candidate and document state before publication, preserving idempotency, and handling unsafe verdicts and bounded transient retry.
-- [ ] T025 [US1] Implement the isolated queue-triggered Function and poison-queue handler in `ContosoDashboard.ScanWorker/Program.cs` and `ContosoDashboard.ScanWorker/ScanDocumentFunction.cs`; configure worker DI, bounded retries and auditable terminal failure with owner notification.
-- [ ] T026 [US1] Implement periodic and startup reconciliation of lost or undispatched messages, expired leases, interrupted publication and failed storage cleanup in `ContosoDashboard/Services/ScanReconciliationService.cs` and register it in `ContosoDashboard/Program.cs` and `ContosoDashboard.ScanWorker/Program.cs`.
-- [ ] T027 [US1] Implement owner-authorized scan-status polling plus reauthorized download and PDF/image preview endpoints in `ContosoDashboard/Program.cs` and `ContosoDashboard/Services/DocumentContentService.cs`, with safe content disposition, MIME sniffing protection, indistinguishable unauthorized/missing responses and access auditing.
-- [ ] T028 [US1] Build multi-file upload, per-file progress, pending/scanning/result feedback and authorized download in `ContosoDashboard/Pages/Documents.razor`; integrate notification and document navigation in `ContosoDashboard/Shared/NavMenu.razor`.
-- [ ] T029 [US1] Record upload and project-member notifications only for currently authorized recipients in `ContosoDashboard/Services/DocumentUploadService.cs` and `ContosoDashboard/Services/NotificationService.cs`; deliver terminal scan failures visibly to the owner.
+- [X] T020 [P] [US1] Implement format-aware validation of allowed extensions, declared MIME and actual contents with bounded streaming and metadata validation in `ContosoDashboard/Services/DocumentValidationService.cs`, using the corresponding `Document` and `DocumentTag` definitions in `specs/001-document-upload-management/data-model.md`.
+- [X] T021 [P] [US1] Implement the loopback-only ClamAV `INSTREAM` adapter with explicit Clean/Unsafe/Error results, timeouts, scan limits and tested signature freshness/readiness policy in `ContosoDashboard/Services/ClamAvScanner.cs`.
+- [X] T022 [US1] Implement upload admission and per-file bounded quarantine staging in `ContosoDashboard/Services/DocumentUploadService.cs`: check scanner readiness, validate before acceptance, transactionally save the candidate, scan job and outbox entry, return pending status, and record recoverable cleanup on partial failures.
+- [X] T023 [P] [US1] Implement the Azure Queue Storage producer and durable outbox dispatcher in `ContosoDashboard/Services/StorageQueueScanQueue.cs` and `ContosoDashboard/Services/ScanOutboxDispatcher.cs`, sending only opaque job IDs and replaying undispatched messages.
+- [X] T024 [US1] Implement lease-based scan processing and compare-and-set publication in `ContosoDashboard/Services/ScanJobProcessor.cs`, rechecking exact candidate and document state before publication, preserving idempotency, and handling unsafe verdicts and bounded transient retry.
+- [X] T025 [US1] Implement the isolated queue-triggered Function and poison-queue handler in `ContosoDashboard.ScanWorker/Program.cs` and `ContosoDashboard.ScanWorker/ScanDocumentFunction.cs`; configure worker DI, bounded retries and auditable terminal failure with owner notification.
+- [X] T026 [US1] Implement periodic and startup reconciliation of lost or undispatched messages, expired leases, interrupted publication and failed storage cleanup in `ContosoDashboard/Services/ScanReconciliationService.cs` and register it in `ContosoDashboard/Program.cs` and `ContosoDashboard.ScanWorker/Program.cs`.
+- [X] T027 [US1] Implement owner-authorized scan-status polling plus reauthorized download and PDF/image preview endpoints in `ContosoDashboard/Program.cs` and `ContosoDashboard/Services/DocumentContentService.cs`, with safe content disposition, MIME sniffing protection, indistinguishable unauthorized/missing responses and access auditing.
+- [X] T028 [US1] Build multi-file upload, per-file progress, pending/scanning/result feedback and authorized download in `ContosoDashboard/Pages/Documents.razor`; integrate notification and document navigation in `ContosoDashboard/Shared/NavMenu.razor`.
+- [X] T029 [US1] Record upload and project-member notifications only for currently authorized recipients in `ContosoDashboard/Services/DocumentUploadService.cs` and `ContosoDashboard/Services/NotificationService.cs`; deliver terminal scan failures visibly to the owner.
 
 **Checkpoint**: A clean scan is the only route to publication; an unavailable scanner never yields success.
 
@@ -67,14 +67,14 @@ description: "Dependency-ordered implementation tasks for document upload and ma
 
 ### Tests
 
-- [ ] T030 [P] [US2] Add list, search and content-access tests in `ContosoDashboard.Tests/Documents/DocumentSearchTests.cs` for every filter/sort, case-insensitive tags, project and uploader search, membership revocation, personal privacy and administrator non-bypass.
-- [ ] T031 [P] [US2] Add preview/download contract tests in `ContosoDashboard.Tests/Documents/DocumentContentTests.cs` for PDF/image preview, safe headers, denied-attempt audit, static URL denial and reauthorization on each request.
+- [X] T030 [P] [US2] Add list, search and content-access tests in `ContosoDashboard.Tests/Documents/DocumentSearchTests.cs` for every filter/sort, case-insensitive tags, project and uploader search, membership revocation, personal privacy and administrator non-bypass.
+- [X] T031 [P] [US2] Add preview/download contract tests in `ContosoDashboard.Tests/Documents/DocumentContentTests.cs` for PDF/image preview, safe headers, denied-attempt audit, static URL denial and reauthorization on each request.
 
 ### Implementation
 
-- [ ] T032 [US2] Implement authorization-filtered My Documents, project and shared queries, title/date/category/size sorting, category/project/date filters and title/description/tag/uploader/project search in `ContosoDashboard/Services/DocumentQueryService.cs`; expose owner-only pending metadata without revealing other users' candidates.
-- [ ] T033 [US2] Implement document list, search, filters, sorting, project details and PDF/image preview in `ContosoDashboard/Pages/Documents.razor` and `ContosoDashboard/Pages/ProjectDetails.razor`, using the authorized content endpoints.
-- [ ] T034 [P] [US2] Add local document list and preview styling in `ContosoDashboard/wwwroot/css/site.css` without loading uploaded files as static assets.
+- [X] T032 [US2] Implement authorization-filtered My Documents, project and shared queries, title/date/category/size sorting, category/project/date filters and title/description/tag/uploader/project search in `ContosoDashboard/Services/DocumentQueryService.cs`; expose owner-only pending metadata without revealing other users' candidates.
+- [X] T033 [US2] Implement document list, search, filters, sorting, project details and PDF/image preview in `ContosoDashboard/Pages/Documents.razor` and `ContosoDashboard/Pages/ProjectDetails.razor`, using the authorized content endpoints.
+- [X] T034 [P] [US2] Add local document list and preview styling in `ContosoDashboard/wwwroot/css/site.css` without loading uploaded files as static assets.
 
 **Checkpoint**: Search and preview honor current authorization even for previously shared or project-linked documents.
 
@@ -85,16 +85,16 @@ description: "Dependency-ordered implementation tasks for document upload and ma
 
 ### Tests
 
-- [ ] T035 [P] [US3] Add metadata, replacement, deletion and recovery tests in `ContosoDashboard.Tests/Documents/DocumentManagementTests.cs`, including failed replacement preserving the previous version, stale scan races, deletion confirmation and retryable byte-removal failures.
-- [ ] T036 [P] [US3] Add sharing, membership and authorization tests in `ContosoDashboard.Tests/Documents/DocumentSharingTests.cs`, including current-member revocation, unique recipients, notifications, administrator-only team mutations and project-manager delete without implicit read.
+- [X] T035 [P] [US3] Add metadata, replacement, deletion and recovery tests in `ContosoDashboard.Tests/Documents/DocumentManagementTests.cs`, including failed replacement preserving the previous version, stale scan races, deletion confirmation and retryable byte-removal failures.
+- [X] T036 [P] [US3] Add sharing, membership and authorization tests in `ContosoDashboard.Tests/Documents/DocumentSharingTests.cs`, including current-member revocation, unique recipients, notifications, administrator-only team mutations and project-manager delete without implicit read.
 
 ### Implementation
 
-- [ ] T037 [US3] Implement owner-only metadata/tag changes and replacement admission in `ContosoDashboard/Services/DocumentManagementService.cs`, using the canonical `Document.Title`, `Document.Description`, `Document.Category`, `DocumentTag.Tag` and file metadata definitions in `specs/001-document-upload-management/data-model.md`; retain the old available version until the exact candidate is clean.
-- [ ] T038 [US3] Implement confirmed owner/project-manager deletion with immediate denial, durable cleanup retries and deletion audit in `ContosoDashboard/Services/DocumentDeletionService.cs`; prevent in-flight workers from restoring deleted content.
-- [ ] T039 [P] [US3] Implement administrator-only team creation, edits and membership changes with current-membership checks in `ContosoDashboard/Services/TeamManagementService.cs` and `ContosoDashboard/Pages/TeamManagement.razor`.
-- [ ] T040 [US3] Implement owner-only direct/team sharing, revocation, recipient notification and Shared with Me queries in `ContosoDashboard/Services/DocumentSharingService.cs`, using current membership and the uniqueness rules in `specs/001-document-upload-management/data-model.md`.
-- [ ] T041 [US3] Add metadata editing, replacement status, share/revoke controls, shared list and deletion confirmation in `ContosoDashboard/Pages/Documents.razor`; never expose owner-only actions as authorization substitutes.
+- [X] T037 [US3] Implement owner-only metadata/tag changes and replacement admission in `ContosoDashboard/Services/DocumentManagementService.cs`, using the canonical `Document.Title`, `Document.Description`, `Document.Category`, `DocumentTag.Tag` and file metadata definitions in `specs/001-document-upload-management/data-model.md`; retain the old available version until the exact candidate is clean.
+- [X] T038 [US3] Implement confirmed owner/project-manager deletion with immediate denial, durable cleanup retries and deletion audit in `ContosoDashboard/Services/DocumentDeletionService.cs`; prevent in-flight workers from restoring deleted content.
+- [X] T039 [P] [US3] Implement administrator-only team creation, edits and membership changes with current-membership checks in `ContosoDashboard/Services/TeamManagementService.cs` and `ContosoDashboard/Pages/TeamManagement.razor`.
+- [X] T040 [US3] Implement owner-only direct/team sharing, revocation, recipient notification and Shared with Me queries in `ContosoDashboard/Services/DocumentSharingService.cs`, using current membership and the uniqueness rules in `specs/001-document-upload-management/data-model.md`.
+- [X] T041 [US3] Add metadata editing, replacement status, share/revoke controls, shared list and deletion confirmation in `ContosoDashboard/Pages/Documents.razor`; never expose owner-only actions as authorization substitutes.
 
 **Checkpoint**: Failed or stale replacements preserve the previous clean file; deletion permanently removes bytes with observable recovery.
 
@@ -105,12 +105,12 @@ description: "Dependency-ordered implementation tasks for document upload and ma
 
 ### Tests
 
-- [ ] T042 [P] [US4] Add task association tests in `ContosoDashboard.Tests/Documents/TaskDocumentTests.cs` for upload and attachment, missing project, cross-project rejection, personal owner confirmation/cancellation, non-owner denial, duplicate links and authorization/membership changes at commit.
+- [X] T042 [P] [US4] Add task association tests in `ContosoDashboard.Tests/Documents/TaskDocumentTests.cs` for upload and attachment, missing project, cross-project rejection, personal owner confirmation/cancellation, non-owner denial, duplicate links and authorization/membership changes at commit.
 
 ### Implementation
 
-- [ ] T043 [US4] Implement project-consistent task document queries and atomic association in `ContosoDashboard/Services/TaskDocumentService.cs`, enforcing `TaskDocument.TaskId` and `TaskDocument.DocumentId` as defined in `specs/001-document-upload-management/data-model.md` and rechecking task/document permissions at commit.
-- [ ] T044 [US4] Integrate task-context upload, existing-document selection, project-access warning and owner-only confirmation in `ContosoDashboard/Pages/Tasks.razor`, using `ContosoDashboard/Services/DocumentUploadService.cs` and `ContosoDashboard/Services/TaskDocumentService.cs`; clearly block tasks without projects.
+- [X] T043 [US4] Implement project-consistent task document queries and atomic association in `ContosoDashboard/Services/TaskDocumentService.cs`, enforcing `TaskDocument.TaskId` and `TaskDocument.DocumentId` as defined in `specs/001-document-upload-management/data-model.md` and rechecking task/document permissions at commit.
+- [X] T044 [US4] Integrate task-context upload, existing-document selection, project-access warning and owner-only confirmation in `ContosoDashboard/Pages/Tasks.razor`, using `ContosoDashboard/Services/DocumentUploadService.cs` and `ContosoDashboard/Services/TaskDocumentService.cs`; clearly block tasks without projects.
 
 **Checkpoint**: A canceled, unauthorized or cross-project association cannot change a document's access.
 

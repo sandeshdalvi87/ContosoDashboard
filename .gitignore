@@ -61,9 +61,23 @@ BenchmarkDotNet.Artifacts/
 project.lock.json
 project.fragment.lock.json
 artifacts/
+/ContosoDashboard.ScanWorker/local.settings.json
+/ContosoDashboard.ScanWorker/**/local.settings.json
+/ContosoDashboard.Tests/TestResults/
 /ContosoDashboard/ContosoDashboard.db
 /ContosoDashboard/ContosoDashboard.db-shm
 /ContosoDashboard/ContosoDashboard.db-wal
+
+# Local configuration, private document storage, and cross-platform editor files
+.env
+.env.*
+!.env.example
+.DS_Store
+Thumbs.db
+*.swp
+*.swo
+*.tmp
+.idea/
 
 # StyleCop
 StyleCopReport.xml

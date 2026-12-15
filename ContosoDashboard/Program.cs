@@ -43,6 +43,24 @@ builder.Services.AddScoped<ITaskService, TaskService>();
 builder.Services.AddScoped<IProjectService, ProjectService>();
 builder.Services.AddScoped<INotificationService, NotificationService>();
 builder.Services.AddScoped<IDashboardService, DashboardService>();
+builder.Services.AddSingleton<IDocumentStorage, LocalDocumentStorage>();
+builder.Services.AddScoped<IDocumentAuthorizationService, DocumentAuthorizationService>();
+builder.Services.AddScoped<IDocumentActivityService, DocumentActivityService>();
+builder.Services.AddSingleton<DocumentValidationService>();
+builder.Services.AddSingleton<IMalwareScanner, ClamAvScanner>();
+builder.Services.AddSingleton<IScanQueue, StorageQueueScanQueue>();
+builder.Services.AddScoped<ScanOutboxDispatcher>();
+builder.Services.AddScoped<ScanJobProcessor>();
+builder.Services.AddScoped<DocumentUploadService>();
+builder.Services.AddScoped<IDocumentActivityService, DocumentActivityService>();
+builder.Services.AddScoped<DocumentContentService>();
+builder.Services.AddScoped<DocumentQueryService>();
+builder.Services.AddScoped<DocumentManagementService>();
+builder.Services.AddScoped<DocumentDeletionService>();
+builder.Services.AddScoped<TeamManagementService>();
+builder.Services.AddScoped<DocumentSharingService>();
+builder.Services.AddScoped<TaskDocumentService>();
+builder.Services.AddHostedService<ScanReconciliationService>();
 
 // Add HttpContextAccessor for accessing user claims
 builder.Services.AddHttpContextAccessor();
@@ -56,12 +74,13 @@ using (var scope = app.Services.CreateScope())
     try
     {
         var context = services.GetRequiredService<ApplicationDbContext>();
-        context.Database.EnsureCreated(); // For development - use migrations in production
+        await DatabaseInitializer.InitializeAsync(context);
     }
     catch (Exception ex)
     {
         var logger = services.GetRequiredService<ILogger<Program>>();
-        logger.LogError(ex, "An error occurred creating the database.");
+        logger.LogCritical(ex, "Database initialization failed; startup is stopping to protect existing data.");
+        throw;
     }
 }
 
@@ -104,6 +123,8 @@ app.UseRouting();
 // Enable authentication and authorization
 app.UseAuthentication();
 app.UseAuthorization();
+
+app.MapDocumentContentEndpoints();
 
 app.MapBlazorHub();
 app.MapFallbackToPage("/_Host");

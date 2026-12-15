@@ -8,9 +8,13 @@ This is a validation guide for the planned feature; these capabilities are not y
 - A separately installed local ClamAV daemon and signature database, configured for loopback-only
   access and an `INSTREAM` size limit greater than 25 MiB. Provision signatures in advance for
   offline use. Confirm readiness and the chosen signature-health policy before testing.
-- Azure Functions local runtime and Azurite, provisioned before disconnecting. Verify their
+- Azure Functions Core Tools v4 and Azurite, provisioned before disconnecting. Verify their
   availability and compatibility on the actual Windows ARM64 setup. The web app, worker, SQLite
-  and private quarantine directory run on the same local host.
+  and private quarantine directory run on the same local host. Start Azurite's queue endpoint
+  before starting the Functions host; the worker's local settings use
+  `AzureWebJobsStorage=UseDevelopmentStorage=true` and `FUNCTIONS_WORKER_RUNTIME=dotnet-isolated`.
+  Copy `ContosoDashboard.ScanWorker/local.settings.example.json` to `local.settings.json` only
+  for local use, and never commit local settings or secrets.
 - Back up any existing SQLite database and private document directory. Never reset a database
   containing data you want to keep.
 
@@ -25,9 +29,12 @@ dotnet test .\ContosoDashboard.Tests\ContosoDashboard.Tests.csproj
 dotnet run --project .\ContosoDashboard\ContosoDashboard.csproj
 ```
 
-Start Azurite and the local Functions host separately with the documented queue configuration;
-confirm the host, queue and scanner are ready before uploading. Commands and configuration will
-be supplied during implementation. Do not point local training at a live Azure account.
+Start Azurite's queue service and the local Functions host separately; for example, run
+`azurite --queue --location <private-local-data-directory>` and
+`func host start --script-root .\ContosoDashboard.ScanWorker`. Confirm the host, queue and scanner
+are ready before uploading. The example worker configuration sets a dequeue limit of five and a
+30-second visibility timeout; verify that terminal failure and retry handling are observable.
+Do not point local training at a live Azure account.
 
 Validate a fresh database and an existing `EnsureCreated` database containing user, task, and
 project records. Confirm migration preserves those records and rejects an incompatible schema

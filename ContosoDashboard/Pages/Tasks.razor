@@ -2,9 +2,11 @@
 @using ContosoDashboard.Services
 @using ContosoDashboard.Models
 @using Microsoft.AspNetCore.Authorization
+@using Microsoft.AspNetCore.Components.Forms
 @using System.Security.Claims
 @attribute [Authorize]
 @inject ITaskService TaskService
+@inject TaskDocumentService TaskDocumentService
 @inject AuthenticationStateProvider AuthenticationStateProvider
 
 <PageTitle>My Tasks - ContosoDashboard</PageTitle>
@@ -123,11 +125,93 @@
                                 }
                             </td>
                             <td>
-                                <button class="btn btn-sm btn-outline-primary" @onclick="() => ViewTaskDetails(task.TaskId)">
+                                <button class="btn btn-sm btn-outline-primary" @onclick="() => ViewTaskDetailsAsync(task.TaskId)">
                                     <i class="bi bi-eye"></i>
                                 </button>
                             </td>
                         </tr>
+                        @if (selectedTask?.TaskId == task.TaskId)
+                        {
+                            <tr>
+                                <td colspan="6">
+                                    <section class="task-document-panel" aria-label="Task documents">
+                                        <div class="d-flex justify-content-between align-items-center">
+                                            <h2 class="h5 mb-0">Documents for @task.Title</h2>
+                                            <button class="btn btn-sm btn-outline-secondary" @onclick="CloseTaskDetails">Close</button>
+                                        </div>
+                                        @if (task.ProjectId is null)
+                                        {
+                                            <div class="alert alert-warning mt-3 mb-0" role="alert">
+                                                This task has no project. Documents cannot be uploaded or attached until it is assigned to a project.
+                                            </div>
+                                        }
+                                        else
+                                        {
+                                            @if (!string.IsNullOrWhiteSpace(taskDocumentMessage))
+                                            {
+                                                <div class="alert @(taskDocumentError ? "alert-danger" : "alert-info") mt-3" role="status">@taskDocumentMessage</div>
+                                            }
+                                            <div class="row g-3 mt-1">
+                                                <div class="col-lg-6">
+                                                    <h3 class="h6">Attach an existing document</h3>
+                                                    <select class="form-select" @bind="selectedCandidateId">
+                                                        <option value="">Select a document</option>
+                                                        @foreach (var candidate in attachableDocuments)
+                                                        {
+                                                            <option value="@candidate.DocumentId">@candidate.Title (@candidate.Category)</option>
+                                                        }
+                                                    </select>
+                                                    @if (SelectedCandidate?.RequiresOwnerConfirmation == true)
+                                                    {
+                                                        <div class="alert alert-warning mt-2">
+                                                            This personal document will become available to current members of the project.
+                                                            <label class="form-check mt-2">
+                                                                <input class="form-check-input" type="checkbox" @bind="ownerConfirmed" />
+                                                                <span class="form-check-label">I own this document and confirm project access.</span>
+                                                            </label>
+                                                        </div>
+                                                    }
+                                                    <button class="btn btn-outline-primary mt-2"
+                                                            @onclick="AttachExistingDocumentAsync"
+                                                            disabled="@(!selectedCandidateId.HasValue || (SelectedCandidate?.RequiresOwnerConfirmation == true && !ownerConfirmed))">
+                                                        Attach document
+                                                    </button>
+                                                </div>
+                                                <div class="col-lg-6">
+                                                    <h3 class="h6">Upload to this task</h3>
+                                                    <label class="form-label">Document title</label>
+                                                    <input class="form-control mb-2" maxlength="255" @bind="taskUploadTitle" />
+                                                    <label class="form-label">Files</label>
+                                                    <InputFile OnChange="HandleTaskFilesSelected" multiple
+                                                               accept=".pdf,.docx,.xlsx,.pptx,.txt,.jpg,.jpeg,.png" />
+                                                    <button class="btn btn-primary mt-2" @onclick="UploadToTaskAsync"
+                                                            disabled="@(taskUploadFiles.Count == 0 || uploadingTaskFiles)">
+                                                        @(uploadingTaskFiles ? "Uploading…" : "Upload and attach")
+                                                    </button>
+                                                </div>
+                                            </div>
+                                            <h3 class="h6 mt-4">Attached documents</h3>
+                                            @if (taskDocuments.Count == 0)
+                                            {
+                                                <p class="text-muted">No available documents are attached.</p>
+                                            }
+                                            else
+                                            {
+                                                <ul class="list-group">
+                                                    @foreach (var document in taskDocuments)
+                                                    {
+                                                        <li class="list-group-item d-flex justify-content-between align-items-center">
+                                                            <span>@document.Title <small class="text-muted">(@(document.FileSize / 1024) KiB)</small></span>
+                                                            <a class="btn btn-sm btn-outline-primary" href="@($"/api/documents/{document.DocumentId}/download")">Download</a>
+                                                        </li>
+                                                    }
+                                                </ul>
+                                            }
+                                        }
+                                    </section>
+                                </td>
+                            </tr>
+                        }
                     }
                 </tbody>
             </table>
@@ -140,12 +224,25 @@
     private string filterStatus = "";
     private string filterPriority = "";
     private int currentUserId = 0;
+    private ClaimsPrincipal? currentPrincipal;
+    private TaskItem? selectedTask;
+    private IReadOnlyList<TaskDocumentListItem> taskDocuments = [];
+    private IReadOnlyList<TaskDocumentCandidate> attachableDocuments = [];
+    private int? selectedCandidateId;
+    private bool ownerConfirmed;
+    private bool taskDocumentError;
+    private bool uploadingTaskFiles;
+    private string? taskDocumentMessage;
+    private string taskUploadTitle = "Task attachment";
+    private IReadOnlyList<IBrowserFile> taskUploadFiles = [];
+    private const long MaximumTaskFileSize = 26_214_400;
 
     protected override async Task OnInitializedAsync()
     {
         // Get current user ID from authentication claims
         var authState = await AuthenticationStateProvider.GetAuthenticationStateAsync();
         var user = authState.User;
+        currentPrincipal = user;
         var userIdClaim = user.FindFirst(ClaimTypes.NameIdentifier);
         if (userIdClaim != null && int.TryParse(userIdClaim.Value, out int userId))
         {
@@ -185,11 +282,153 @@
         // TODO: Implement modal dialog for creating tasks
     }
 
-    private void ViewTaskDetails(int taskId)
+    private async Task ViewTaskDetailsAsync(int taskId)
     {
-        // TODO: Navigate to task details or show modal
+        if (selectedTask?.TaskId == taskId)
+        {
+            CloseTaskDetails();
+            return;
+        }
+
+        selectedTask = tasks?.SingleOrDefault(item => item.TaskId == taskId);
+        taskDocumentMessage = null;
+        selectedCandidateId = null;
+        ownerConfirmed = false;
+        if (selectedTask?.ProjectId is not null && currentPrincipal is not null)
+        {
+            taskDocuments = await TaskDocumentService.GetTaskDocumentsAsync(currentPrincipal, taskId);
+            attachableDocuments = await TaskDocumentService.GetAttachableDocumentsAsync(currentPrincipal, taskId);
+        }
+        else
+        {
+            taskDocuments = [];
+            attachableDocuments = [];
+        }
     }
 
+    private TaskDocumentCandidate? SelectedCandidate =>
+        attachableDocuments.FirstOrDefault(candidate => candidate.DocumentId == selectedCandidateId);
+
+    private void CloseTaskDetails()
+    {
+        selectedTask = null;
+        taskDocuments = [];
+        attachableDocuments = [];
+        selectedCandidateId = null;
+        ownerConfirmed = false;
+    }
+
+    private async Task AttachExistingDocumentAsync()
+    {
+        if (currentPrincipal is null || selectedTask is null || !selectedCandidateId.HasValue)
+        {
+            return;
+        }
+
+        var requiresConfirmation = SelectedCandidate?.RequiresOwnerConfirmation == true;
+        if (requiresConfirmation && !ownerConfirmed)
+        {
+            taskDocumentMessage = "Confirm project access before attaching your personal document.";
+            taskDocumentError = true;
+            return;
+        }
+
+        var result = await TaskDocumentService.AssociateAsync(
+            currentPrincipal,
+            selectedTask.TaskId,
+            selectedCandidateId.Value,
+            ownerConfirmed);
+        taskDocumentError = !result.Succeeded;
+        taskDocumentMessage = result.Succeeded
+            ? "Document attached."
+            : result.ErrorCode == "owner_confirmation_required"
+                ? "The document owner must confirm project access."
+                : "The document could not be attached. Check task and project access.";
+        if (result.Succeeded)
+        {
+            selectedCandidateId = null;
+            ownerConfirmed = false;
+        }
+
+        await RefreshTaskDocumentsAsync();
+    }
+
+    private void HandleTaskFilesSelected(InputFileChangeEventArgs args)
+    {
+        try
+        {
+            taskUploadFiles = args.GetMultipleFiles(10);
+            taskDocumentMessage = null;
+        }
+        catch (InvalidOperationException)
+        {
+            taskUploadFiles = [];
+            taskDocumentMessage = "Select no more than 10 files.";
+            taskDocumentError = true;
+        }
+    }
+
+    private async Task UploadToTaskAsync()
+    {
+        if (currentPrincipal is null || selectedTask is null || selectedTask.ProjectId is null ||
+            taskUploadFiles.Count == 0 || uploadingTaskFiles)
+        {
+            return;
+        }
+
+        uploadingTaskFiles = true;
+        var streams = new List<Stream>();
+        try
+        {
+            var files = new List<DocumentUploadFile>();
+            foreach (var file in taskUploadFiles)
+            {
+                var stream = file.OpenReadStream(MaximumTaskFileSize);
+                streams.Add(stream);
+                files.Add(new DocumentUploadFile(file.Name, file.ContentType, stream));
+            }
+
+            var result = await TaskDocumentService.UploadForTaskAsync(
+                currentPrincipal,
+                selectedTask.TaskId,
+                files,
+                new DocumentUploadMetadata(
+                    string.IsNullOrWhiteSpace(taskUploadTitle) ? "Task attachment" : taskUploadTitle.Trim(),
+                    null,
+                    "Project Documents"));
+            taskDocumentError = !result.Succeeded;
+            taskDocumentMessage = result.Succeeded
+                ? "Files were uploaded and attached. They remain unavailable until their scans complete."
+                : "Files could not be uploaded or associated. Verify project access and supported file types.";
+            taskUploadFiles = [];
+            await RefreshTaskDocumentsAsync();
+        }
+        catch (Exception)
+        {
+            taskDocumentMessage = "Upload failed. Files remain unavailable until accepted and scanned.";
+            taskDocumentError = true;
+        }
+        finally
+        {
+            foreach (var stream in streams)
+            {
+                await stream.DisposeAsync();
+            }
+
+            uploadingTaskFiles = false;
+        }
+    }
+
+    private async Task RefreshTaskDocumentsAsync()
+    {
+        if (currentPrincipal is null || selectedTask is null || selectedTask.ProjectId is null)
+        {
+            return;
+        }
+
+        taskDocuments = await TaskDocumentService.GetTaskDocumentsAsync(currentPrincipal, selectedTask.TaskId);
+        attachableDocuments = await TaskDocumentService.GetAttachableDocumentsAsync(currentPrincipal, selectedTask.TaskId);
+    }
     private string GetPriorityColor(TaskPriority priority)
     {
         return priority switch

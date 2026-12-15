@@ -72,6 +72,37 @@ main {
     box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
 }
 
+.document-filter-panel {
+    background: #f8f9fa;
+    border: 1px solid #dee2e6;
+    border-radius: 0.5rem;
+    padding: 1rem;
+}
+
+.document-preview {
+    background: #f8f9fa;
+    border: 1px solid #dee2e6;
+    border-radius: 0.5rem;
+    padding: 1rem;
+}
+
+.document-preview-frame {
+    background: #fff;
+    border: 1px solid #ced4da;
+    height: min(75vh, 60rem);
+    width: 100%;
+}
+
+.document-preview-image {
+    background: #fff;
+    border: 1px solid #ced4da;
+    display: block;
+    margin: 0 auto;
+    max-height: 75vh;
+    max-width: 100%;
+    object-fit: contain;
+}
+
 @media (min-width: 641px) {
     .page {
         flex-direction: row;

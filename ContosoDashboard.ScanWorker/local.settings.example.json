@@ -1,0 +1,19 @@
+{
+  "IsEncrypted": false,
+  "Values": {
+    "AzureWebJobsStorage": "UseDevelopmentStorage=true",
+    "FUNCTIONS_WORKER_RUNTIME": "dotnet-isolated",
+    "DocumentScanQueue": "document-scan",
+    "DocumentScanQueue__QueueName": "document-scan",
+    "DocumentScanQueue__ConnectionString": "UseDevelopmentStorage=true",
+    "DocumentScanQueue__MaximumAttempts": "5",
+    "DefaultConnection": "Data Source=..\\ContosoDashboard\\ContosoDashboard.db",
+    "PrivateDocumentStorage__RootPath": "..\\ContosoDashboard\\App_Data\\PrivateDocuments",
+    "ClamAv__Host": "127.0.0.1",
+    "ClamAv__Port": "3310",
+    "ClamAv__ReadinessTimeoutSeconds": "3",
+    "ClamAv__ScanTimeoutSeconds": "60",
+    "ClamAv__MaximumFileSizeBytes": "26214400",
+    "ClamAv__MaximumSignatureAgeHours": "24"
+  }
+}

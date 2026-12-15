@@ -5,6 +5,7 @@
 @using System.Security.Claims
 @attribute [Authorize]
 @inject IProjectService ProjectService
+@inject DocumentQueryService DocumentQueryService
 @inject NavigationManager NavigationManager
 @inject AuthenticationStateProvider AuthenticationStateProvider
 
@@ -150,6 +151,52 @@
                             </div>
                         }
                     </div>
+
+                    <div class="card mt-4">
+                        <div class="card-header d-flex justify-content-between align-items-center">
+                            <h5 class="mb-0">Project Documents</h5>
+                            <a class="btn btn-sm btn-outline-primary" href="/documents">Browse documents</a>
+                        </div>
+                        <div class="card-body">
+                            @if (projectDocuments is null)
+                            {
+                                <p class="text-muted">Loading project documents…</p>
+                            }
+                            else if (projectDocuments.Items.Count == 0)
+                            {
+                                <p class="text-muted">No available documents are attached to this project.</p>
+                            }
+                            else
+                            {
+                                <div class="table-responsive">
+                                    <table class="table table-sm align-middle">
+                                        <thead>
+                                            <tr><th>Title</th><th>Category</th><th>Uploaded by</th><th>Size</th><th>Actions</th></tr>
+                                        </thead>
+                                        <tbody>
+                                            @foreach (var document in projectDocuments.Items)
+                                            {
+                                                <tr>
+                                                    <td>@document.Title</td>
+                                                    <td>@document.Category</td>
+                                                    <td>@document.UploaderName</td>
+                                                    <td>@(document.FileSize / 1024) KiB</td>
+                                                    <td class="text-nowrap">
+                                                        <a class="btn btn-sm btn-outline-primary" href="@($"/api/documents/{document.DocumentId}/download")">Download</a>
+                                                        @if (document.ContentType is "application/pdf" or "image/jpeg" or "image/png")
+                                                        {
+                                                            <a class="btn btn-sm btn-outline-secondary ms-1" target="_blank" rel="noopener noreferrer"
+                                                               href="@($"/api/documents/{document.DocumentId}/preview")">Preview</a>
+                                                        }
+                                                    </td>
+                                                </tr>
+                                            }
+                                        </tbody>
+                                    </table>
+                                </div>
+                            }
+                        </div>
+                    </div>
                 </div>
             </div>
 
@@ -237,6 +284,7 @@
     public int ProjectId { get; set; }
 
     private Project? project;
+    private DocumentPage? projectDocuments;
     private int currentUserId = 0;
 
     protected override async Task OnInitializedAsync()
@@ -253,6 +301,11 @@
         if (currentUserId > 0)
         {
             project = await ProjectService.GetProjectByIdAsync(ProjectId, currentUserId);
+            if (project is not null)
+            {
+                projectDocuments = await DocumentQueryService.GetProjectDocumentsAsync(
+                    user, ProjectId, new DocumentQueryOptions());
+            }
         }
         
         if (project == null)

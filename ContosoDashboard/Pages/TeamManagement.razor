@@ -1,0 +1,207 @@
+@page "/team-management"
+@attribute [Authorize(Roles = "Administrator")]
+@using Microsoft.AspNetCore.Authorization
+@using ContosoDashboard.Services
+@inject AuthenticationStateProvider AuthenticationStateProvider
+@inject TeamManagementService TeamService
+
+<PageTitle>Team Management</PageTitle>
+
+<div class="container py-4">
+    <h1>Team management</h1>
+    <p class="text-muted">Manage explicit document-sharing teams and their current members.</p>
+
+    @if (!string.IsNullOrWhiteSpace(message))
+    {
+        <div class="alert @(messageIsError ? "alert-danger" : "alert-success")" role="status">@message</div>
+    }
+
+    <section class="card mb-4" aria-labelledby="create-team-heading">
+        <div class="card-body">
+            <h2 id="create-team-heading" class="h5">Create a team</h2>
+            <div class="input-group">
+                <input class="form-control" aria-label="Team name" maxlength="100" @bind="newTeamName" />
+                <button class="btn btn-primary" @onclick="CreateTeamAsync" disabled="@busy">Create</button>
+            </div>
+        </div>
+    </section>
+
+    @if (teams.Count == 0)
+    {
+        <p class="text-muted">No teams have been created.</p>
+    }
+    else
+    {
+        @foreach (var team in teams)
+        {
+            <section class="card mb-3" @key="team.TeamId">
+                <div class="card-body">
+                    <div class="row g-2 align-items-end">
+                        <div class="col-md-5">
+                            <label class="form-label" for="@($"team-name-{team.TeamId}")">Team name</label>
+                            <input id="@($"team-name-{team.TeamId}")" class="form-control" maxlength="100"
+                                   @bind="editedNames[team.TeamId]" />
+                        </div>
+                        <div class="col-md-2">
+                            <button class="btn btn-outline-primary w-100" @onclick="() => UpdateTeamAsync(team.TeamId)" disabled="@busy">
+                                Save name
+                            </button>
+                        </div>
+                        <div class="col-md-5">
+                            <label class="form-label" for="@($"team-member-{team.TeamId}")">Add member</label>
+                            <div class="input-group">
+                                <select id="@($"team-member-{team.TeamId}")" class="form-select" @bind="selectedUsers[team.TeamId]">
+                                    <option value="">Select a user</option>
+                                    @foreach (var user in users.Where(user => team.Members.All(member => member.UserId != user.UserId)))
+                                    {
+                                        <option value="@user.UserId">@user.DisplayName (@user.Email)</option>
+                                    }
+                                </select>
+                                <button class="btn btn-outline-secondary" @onclick="() => AddMemberAsync(team.TeamId)" disabled="@busy">Add</button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <h3 class="h6 mt-4">Current members (@team.Members.Count)</h3>
+                    @if (team.Members.Count == 0)
+                    {
+                        <p class="text-muted mb-0">No members.</p>
+                    }
+                    else
+                    {
+                        <ul class="list-group">
+                            @foreach (var member in team.Members)
+                            {
+                                <li class="list-group-item d-flex justify-content-between align-items-center">
+                                    <span>@member.DisplayName <small class="text-muted">@member.Email</small></span>
+                                    <button class="btn btn-sm btn-outline-danger"
+                                            @onclick="() => RemoveMemberAsync(team.TeamId, member.UserId)"
+                                            disabled="@busy">
+                                        Remove
+                                    </button>
+                                </li>
+                            }
+                        </ul>
+                    }
+                </div>
+            </section>
+        }
+    }
+</div>
+
+@code {
+    private IReadOnlyList<TeamSummary> teams = [];
+    private IReadOnlyList<TeamMemberSummary> users = [];
+    private readonly Dictionary<int, string> editedNames = [];
+    private readonly Dictionary<int, int?> selectedUsers = [];
+    private string newTeamName = string.Empty;
+    private string? message;
+    private bool messageIsError;
+    private bool busy;
+
+    protected override async Task OnInitializedAsync() => await ReloadAsync();
+
+    private async Task ReloadAsync()
+    {
+        var principal = (await AuthenticationStateProvider.GetAuthenticationStateAsync()).User;
+        teams = await TeamService.GetTeamsAsync(principal);
+        users = await TeamService.GetUserOptionsAsync(principal);
+        foreach (var team in teams)
+        {
+            editedNames[team.TeamId] = team.Name;
+            selectedUsers.TryAdd(team.TeamId, null);
+        }
+    }
+
+    private async Task CreateTeamAsync()
+    {
+        await ExecuteAsync(async principal =>
+        {
+            var result = await TeamService.CreateTeamAsync(principal, newTeamName);
+            if (result.Succeeded)
+            {
+                newTeamName = string.Empty;
+                return (true, "Team created.");
+            }
+
+            return (false, FormatError(result.ErrorCode));
+        });
+    }
+
+    private async Task UpdateTeamAsync(int teamId)
+    {
+        await ExecuteAsync(async principal =>
+        {
+            var result = await TeamService.UpdateTeamAsync(principal, teamId, editedNames[teamId]);
+            return (result.Succeeded, result.Succeeded ? "Team updated." : FormatError(result.ErrorCode));
+        });
+    }
+
+    private async Task AddMemberAsync(int teamId)
+    {
+        if (!selectedUsers.TryGetValue(teamId, out var userId) || !userId.HasValue)
+        {
+            message = "Select a user first.";
+            messageIsError = true;
+            return;
+        }
+
+        await ExecuteAsync(async principal =>
+        {
+            var result = await TeamService.AddMemberAsync(principal, teamId, userId.Value);
+            if (result.Succeeded)
+            {
+                selectedUsers[teamId] = null;
+                return (true, "Member added.");
+            }
+
+            return (false, FormatError(result.ErrorCode));
+        });
+    }
+
+    private async Task RemoveMemberAsync(int teamId, int userId)
+    {
+        await ExecuteAsync(async principal =>
+        {
+            var result = await TeamService.RemoveMemberAsync(principal, teamId, userId);
+            return (result.Succeeded, result.Succeeded ? "Member removed." : FormatError(result.ErrorCode));
+        });
+    }
+
+    private async Task ExecuteAsync(Func<System.Security.Claims.ClaimsPrincipal, Task<(bool Succeeded, string Message)>> operation)
+    {
+        if (busy)
+        {
+            return;
+        }
+
+        busy = true;
+        try
+        {
+            var principal = (await AuthenticationStateProvider.GetAuthenticationStateAsync()).User;
+            var result = await operation(principal);
+            messageIsError = !result.Succeeded;
+            message = result.Message;
+            await ReloadAsync();
+        }
+        catch (Exception)
+        {
+            message = "The change could not be completed.";
+            messageIsError = true;
+        }
+        finally
+        {
+            busy = false;
+        }
+    }
+
+    private static string FormatError(string? errorCode) => errorCode switch
+    {
+        "team_name_exists" => "A team with that name already exists.",
+        "member_already_exists" => "That user is already a team member.",
+        "team_or_user_not_found" => "The team or user could not be found.",
+        "team_not_found" => "The team could not be found.",
+        "invalid_team_name" => "Enter a team name no longer than 100 characters.",
+        _ => "The team change was not accepted."
+    };
+}
